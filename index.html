@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Personal Exercise Tracker</title>
+    <!-- Load Tailwind CSS for modern, responsive styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Chart.js for progress visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- Use Inter font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+    <style>
+        /* Custom styles for a clean, app-like feel */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb;
+        }
+        .container {
+            max-width: 600px;
+        }
+        /* Style for the button when it's clicked */
+        .btn-primary:active, .btn-secondary:active, .btn-log-set:active {
+            transform: scale(0.98);
+        }
+        /* Custom scrollbar for log area */
+        #workoutLog::-webkit-scrollbar, #currentRoutineExercises::-webkit-scrollbar, #routineList::-webkit-scrollbar {
+            width: 8px;
+        }
+        #workoutLog::-webkit-scrollbar-thumb, #currentRoutineExercises::-webkit-scrollbar-thumb, #routineList::-webkit-scrollbar-thumb {
+            background-color: #cbd5e1; /* slate-300 */
+            border-radius: 4px;
+        }
+        .exercise-card {
+            transition: all 0.3s ease;
+        }
+        .completed-exercise {
+            opacity: 0.6;
+            background-color: #f0fdf4; /* green-50 */
+            border-left: 4px solid #10b981; /* emerald-500 */
+        }
+        .history-summary {
+            cursor: pointer;
+            transition: background-color 0.15s;
+        }
+        .history-summary:hover {
+            background-color: #eef2ff; /* indigo-50 */
+        }
+        /* Custom ring for rest timer input */
+        .rest-input:focus {
+            box-shadow: 0 0 0 2px #fff, 0 0 0 4px #4f46e5;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+
+    <div class="container mx-auto">
+        <h1 class="text-3xl font-extrabold text-gray-900 mb-6 text-center">🏋️ My Local Workout Log</h1>
+        
+        <!-- Message box for user feedback (e.g., confirmations) -->
+        <div id="messageBox" class="hidden bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded relative mb-4" role="alert">
+            <span id="messageText"></span>
+        </div>
+
+        <!-- Routine Management Section -->
+        <div class="bg-white p-6 rounded-xl shadow-lg mb-8">
+            <h2 class="text-xl font-semibold text-gray-800 mb-4">Routine Management</h2>
+            
+            <!-- Routine Builder -->
+            <h3 class="text-lg font-medium text-gray-700 mb-3">Create New Routine</h3>
+            <div id="routineBuilderForm" class="space-y-4">
+                <div>
+                    <label for="routineName" class="block text-sm font-medium text-gray-700 mb-1">Routine Name</label>
+                    <input type="text" id="routineName" placeholder="e.g., Push Day A"
+                           class="w-full p-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 transition duration-150">
+                </div>
+                
+                <!-- 1. Exercise and Sets Input -->
+                <div class="grid grid-cols-4 gap-2 items-end">
+                    <div class="col-span-2">
+                        <label for="routineExercise" class="block text-sm font-medium text-gray-700 mb-1">Exercise</label>
+                        <input type="text" id="routineExercise" placeholder="Bench Press / Stairmaster"
+                               class="w-full p-3 border border-gray-300 rounded-lg">
+                    </div>
+                    <div>
+                        <label for="routineSets" class="block text-sm font-medium text-gray-700 mb-1">Sets</label>
+                        <input type="number" id="routineSets" placeholder="3" min="1" value="3"
+                               class="w-full p-3 border border-gray-300 rounded-lg">
+                    </div>
+                    <div>
+                        <button id="addExerciseBtn" type="button" 
+                                class="btn-secondary w-full bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-3 px-1 rounded-lg shadow-sm transition duration-150 text-sm">
+                            Add Ex.
+                        </button>
+                    </div>
+                </div>
+
+                <hr class="border-gray-200"/>
+                
+                <!-- 2. Custom Variable Inputs (UPDATED) -->
+                <h4 class="text-base font-medium text-gray-700">Define Custom Metric (Optional)</h4>
+                <div class="grid grid-cols-3 gap-2 items-end">
+                    <div class="col-span-2">
+                        <label for="customVarName" class="block text-sm font-medium text-gray-700 mb-1">Variable Name</label>
+                        <input type="text" id="customVarName" placeholder="e.g., Time (min) or Resistance"
+                               class="w-full p-3 border border-gray-300 rounded-lg">
+                    </div>
+                    <div>
+                        <button id="addCustomVarBtn" type="button" 
+                                class="btn-secondary w-full bg-indigo-200 hover:bg-indigo-300 text-indigo-800 font-bold py-3 px-1 rounded-lg shadow-sm transition duration-150 text-sm">
+                            Add Var
+                        </button>
+                    </div>
+                </div>
+                 <p class="text-xs text-gray-500">Note: The variable will be attached to the LAST exercise added above.</p>
+
+                <!-- 3. Current Routine Display -->
+                <div id="currentRoutineDisplay" class="border border-dashed border-gray-300 p-3 rounded-lg bg-gray-50">
+                    <p id="routinePrompt" class="text-sm text-gray-500">Add an exercise to start building your routine.</p>
+                    <div id="currentRoutineExercises" class="space-y-2 max-h-40 overflow-y-auto">
+                        <!-- Exercises being built go here -->
+                    </div>
+                </div>
+
+                <button id="saveRoutineBtn" type="button" disabled
+                        class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg shadow-md transition duration-200 ease-in-out disabled:opacity-50">
+                    Save Routine
+                </button>
+            </div>
+        </div>
+        
+        <!-- Primary Workout Section -->
+        <div id="sessionContainer" class="bg-white p-6 rounded-xl shadow-lg mb-8">
+            <h2 class="text-xl font-semibold text-gray-800 mb-4">Current Session</h2>
+            
+            <!-- 1. Start Workout View -->
+            <div id="startWorkoutView" class="text-center">
+                <button id="startWorkoutBtn"
+                        class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 px-4 rounded-lg shadow-xl transition duration-200 ease-in-out transform hover:scale-[1.01] text-lg">
+                    Start New Workout
+                </button>
+                <p id="noRoutinesMessage" class="mt-4 text-sm text-red-500 hidden">You need to create a routine first!</p>
+            </div>
+            
+            <!-- 2. Routine Selection View -->
+            <div id="routineSelectionView" class="hidden space-y-4">
+                <label for="routineSelector" class="block text-sm font-medium text-gray-700">Select Routine to Start</label>
+                <select id="routineSelector" class="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-indigo-500 focus:border-indigo-500 transition duration-150">
+                    <option value="" selected disabled>— Select Routine —</option>
+                </select>
+                <button id="selectRoutineBtn" disabled
+                        class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 rounded-lg disabled:opacity-50 transition duration-150">
+                    Begin Workout
+                </button>
+            </div>
+            
+            <!-- 3. Active Workout View -->
+            <div id="activeWorkoutView" class="hidden space-y-6">
+                
+                <!-- Timer and Header -->
+                <div class="flex justify-between items-center pb-3 border-b border-gray-200">
+                    <div>
+                        <p class="text-sm text-gray-500">Time Elapsed:</p>
+                        <p id="workoutTimer" class="text-3xl font-bold text-indigo-600">00:00:00</p>
+                    </div>
+                    <button id="finishWorkoutBtn"
+                            class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg shadow-md transition duration-150 text-base">
+                        Finish Workout
+                    </button>
+                </div>
+
+                <!-- Rest Timer Display (UPDATED: Skip button removed) -->
+                <div id="restTimerDisplay" class="hidden text-center bg-yellow-100 p-4 rounded-xl border-4 border-yellow-300 shadow-inner">
+                    <p class="text-lg font-semibold text-yellow-800 mb-2">RESTING...</p>
+                    <p id="restTimerTime" class="text-5xl font-extrabold text-yellow-700">00:00</p>
+                    <div class="flex justify-center items-center mt-3 space-x-2">
+                        <input type="number" id="restDurationInput" value="60" min="10" step="5"
+                               class="rest-input w-20 text-center p-1 border rounded text-sm focus:outline-none" aria-label="Rest duration in seconds">
+                        <span class="text-sm text-gray-600">seconds (Auto-skip on next log)</span>
+                    </div>
+                </div>
+                
+                <!-- Exercise List for Tracking -->
+                <div id="activeExerciseList" class="space-y-4 max-h-96 overflow-y-auto">
+                    <!-- Dynamic exercise cards for the active routine go here -->
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Progress Tracker Section -->
+        <div class="bg-white p-6 rounded-xl shadow-lg mb-8">
+            <h2 class="text-xl font-semibold text-gray-800 mb-4">Progress Tracker (Max Weight)</h2>
+            
+            <div class="space-y-4">
+                <div>
+                    <label for="progressExerciseSelector" class="block text-sm font-medium text-gray-700 mb-1">Select Exercise</label>
+                    <select id="progressExerciseSelector" class="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-indigo-500 focus:border-indigo-500 transition duration-150">
+                        <option value="" selected disabled>— Choose Exercise —</option>
+                    </select>
+                </div>
+
+                <!-- Date Range Inputs -->
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="startDateInput" class="block text-sm font-medium text-gray-700 mb-1">Start Date</label>
+                        <input type="date" id="startDateInput" class="w-full p-3 border border-gray-300 rounded-lg">
+                    </div>
+                    <div>
+                        <label for="endDateInput" class="block text-sm font-medium text-gray-700 mb-1">End Date</label>
+                        <input type="date" id="endDateInput" class="w-full p-3 border border-gray-300 rounded-lg">
+                    </div>
+                </div>
+                
+                <button id="visualizeBtn" disabled
+                        class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 rounded-lg disabled:opacity-50 transition duration-150">
+                    Visualize Progress
+                </button>
+
+                <!-- Chart Area -->
+                <div class="mt-6 border p-4 rounded-xl bg-gray-50">
+                    <canvas id="progressChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Workout Log History Section -->
+        <div class="bg-white p-6 rounded-xl shadow-lg">
+            <h2 class="text-xl font-semibold text-gray-800 mb-4 flex justify-between items-center">
+                Workout History (Daily Summary)
+                <button id="clearLogBtn"
+                        class="text-sm text-red-500 hover:text-red-700 font-medium transition duration-150 hover:underline">
+                    Clear All Logs
+                </button>
+            </h2>
+
+            <div id="workoutLog" class="space-y-3 max-h-96 overflow-y-auto pr-2">
+                <!-- Daily log entries will be inserted here by JavaScript -->
+                <p id="emptyMessage" class="text-gray-500 text-center py-4">No workouts logged yet. Start crushing it!</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONSTANTS AND STATE ---
+        const WORKOUT_STORAGE_KEY = 'personalWorkoutLog';
+        const ROUTINES_STORAGE_KEY = 'personalWorkoutRoutines';
+
+        // Log elements
+        const workoutLogDiv = document.getElementById('workoutLog');
+        const emptyMessage = document.getElementById('emptyMessage');
+        const clearLogBtn = document.getElementById('clearLogBtn');
+        const messageBox = document.getElementById('messageBox');
+        const messageText = document.getElementById('messageText');
+
+        // Routine Management elements
+        const routineNameInput = document.getElementById('routineName');
+        const routineExerciseInput = document.getElementById('routineExercise');
+        const routineSetsInput = document.getElementById('routineSets');
+        const customVarNameInput = document.getElementById('customVarName'); 
+        const addCustomVarBtn = document.getElementById('addCustomVarBtn'); 
+        const addExerciseBtn = document.getElementById('addExerciseBtn');
+        const saveRoutineBtn = document.getElementById('saveRoutineBtn');
+        const currentRoutineExercisesDiv = document.getElementById('currentRoutineExercises');
+        const routinePrompt = document.getElementById('routinePrompt');
+        
+        // Session elements
+        const startWorkoutView = document.getElementById('startWorkoutView');
+        const routineSelectionView = document.getElementById('routineSelectionView');
+        const activeWorkoutView = document.getElementById('activeWorkoutView');
+        const startWorkoutBtn = document.getElementById('startWorkoutBtn');
+        const routineSelector = document.getElementById('routineSelector');
+        const selectRoutineBtn = document.getElementById('selectRoutineBtn');
+        const finishWorkoutBtn = document.getElementById('finishWorkoutBtn');
+        const workoutTimer = document.getElementById('workoutTimer');
+        const activeExerciseList = document.getElementById('activeExerciseList');
+        const noRoutinesMessage = document.getElementById('noRoutinesMessage');
+
+        // Rest Timer elements
+        const restTimerDisplay = document.getElementById('restTimerDisplay');
+        const restTimerTime = document.getElementById('restTimerTime');
+        const restDurationInput = document.getElementById('restDurationInput');
+        // const skipRestBtn = document.getElementById('skipRestBtn'); // REMOVED
+        let restTimerInterval = null;
+        let restTimeRemaining = 0;
+
+        // Progress Tracker elements
+        const progressExerciseSelector = document.getElementById('progressExerciseSelector');
+        const startDateInput = document.getElementById('startDateInput');
+        const endDateInput = document.getElementById('endDateInput');
+        const visualizeBtn = document.getElementById('visualizeBtn');
+        const progressChartCanvas = document.getElementById('progressChart');
+        let progressChartInstance = null;
+
+
+        let workoutData = [];
+        let routineList = [];
+        // Structure: { exercise: string, sets: number, customVariables: [{name: string}] }
+        let currentRoutineExercises = []; 
+
+        let activeSession = null; 
+        let timerInterval = null;
+        let sessionStartTime = null;
+
+        // --- UTILITY FUNCTIONS ---
+
+        /**
+         * Shows a message box with feedback.
+         */
+        function showMessage(message, type = 'success') {
+            const baseClasses = 'px-4 py-3 rounded relative mb-4';
+            let bgClass, borderClass, textClass;
+
+            switch (type) {
+                case 'error':
+                    bgClass = 'bg-red-100';
+                    borderClass = 'border-red-400';
+                    textClass = 'text-red-700';
+                    break;
+                case 'info':
+                    bgClass = 'bg-blue-100';
+                    borderClass = 'border-blue-400';
+                    textClass = 'text-blue-700';
+                    break;
+                case 'success':
+                default:
+                    bgClass = 'bg-green-100';
+                    borderClass = 'border-green-400';
+                    textClass = 'text-green-700';
+                    break;
+            }
+
+            messageBox.className = `${baseClasses} ${bgClass} ${borderClass} ${textClass}`;
+            messageText.textContent = message;
+            messageBox.classList.remove('hidden');
+
+            setTimeout(() => {
+                messageBox.classList.add('hidden');
+            }, 3000);
+        }
+
+        /**
+         * Formats seconds into HH:MM:SS or MM:SS string.
+         */
+        function formatTime(totalSeconds, includeHours = true) {
+            if (typeof totalSeconds !== 'number' || isNaN(totalSeconds) || totalSeconds < 0) return 'N/A';
+            
+            const seconds = totalSeconds % 60;
+            const minutes = Math.floor(totalSeconds / 60) % 60;
+            const hours = Math.floor(totalSeconds / 3600);
+            
+            const s = String(seconds).padStart(2, '0');
+            const m = String(minutes).padStart(2, '0');
+
+            if (includeHours || hours > 0) {
+                const h = String(hours).padStart(2, '0');
+                return `${h}:${m}:${s}`;
+            }
+            return `${m}:${s}`;
+        }
+
+        /**
+         * Converts ISO string or timestamp to YYYY-MM-DD date key.
+         */
+        function getDateKey(timestamp) {
+            const date = new Date(timestamp);
+            return date.toISOString().split('T')[0];
+        }
+
+        // --- LOCAL STORAGE FUNCTIONS ---
+
+        function loadWorkouts() {
+            try {
+                const storedData = localStorage.getItem(WORKOUT_STORAGE_KEY);
+                workoutData = storedData ? JSON.parse(storedData) : [];
+            } catch (error) {
+                console.error('Error loading data from local storage:', error);
+            }
+        }
+
+        function saveWorkouts() {
+            try {
+                localStorage.setItem(WORKOUT_STORAGE_KEY, JSON.stringify(workoutData));
+            } catch (error) {
+                console.error('Error saving data to local storage:', error);
+                showMessage('Could not save workout data.', 'error');
+            }
+        }
+
+        function loadRoutines() {
+            try {
+                const storedRoutines = localStorage.getItem(ROUTINES_STORAGE_KEY);
+                routineList = storedRoutines ? JSON.parse(storedRoutines) : [];
+            } catch (error) {
+                console.error('Error loading routines:', error);
+            }
+        }
+
+        function saveRoutines() {
+            try {
+                localStorage.setItem(ROUTINES_STORAGE_KEY, JSON.stringify(routineList));
+            } catch (error) {
+                console.error('Error saving routines:', error);
+                showMessage('Could not save routine data.', 'error');
+            }
+        }
+        
+        // --- UI RENDERING FUNCTIONS (History) ---
+
+        function renderWorkouts() {
+            workoutLogDiv.innerHTML = '';
+
+            if (workoutData.length === 0) {
+                emptyMessage.classList.remove('hidden');
+                clearLogBtn.classList.add('hidden');
+                return;
+            }
+
+            emptyMessage.classList.add('hidden');
+            clearLogBtn.classList.remove('hidden');
+
+            // --- 1. Group logs by Date and Session ---
+            const dailySessions = new Map();
+            const sessionDetails = new Map();
+            
+            // Sort to ensure the earliest log sets the session properties
+            workoutData.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+
+            workoutData.forEach(log => {
+                const dateKey = getDateKey(log.timestamp);
+                const sessionKey = log.sessionId; 
+
+                // Track session details (used for the detail view)
+                if (!sessionDetails.has(sessionKey)) {
+                    sessionDetails.set(sessionKey, {
+                        sessionId: sessionKey,
+                        routineName: log.routineName,
+                        duration: log.duration,
+                        timestamp: log.timestamp,
+                        exercises: new Map()
+                    });
+                }
+                const session = sessionDetails.get(sessionKey);
+
+                if (!session.exercises.has(log.exercise)) {
+                    session.exercises.set(log.exercise, { name: log.exercise, sets: [] });
+                }
+                session.exercises.get(log.exercise).sets.push(log);
+
+                // Track daily summary (used for the main calendar view)
+                if (!dailySessions.has(dateKey)) {
+                    dailySessions.set(dateKey, []);
+                }
+                // Only add the session key once per day
+                if (!dailySessions.get(dateKey).some(s => s.sessionId === sessionKey)) {
+                    dailySessions.get(dateKey).push({
+                        sessionId: sessionKey,
+                        routineName: log.routineName,
+                        duration: log.duration,
+                        timestamp: log.timestamp
+                    });
+                }
+            });
+            
+            // Sort daily keys descending (most recent days first)
+            const sortedDailyKeys = Array.from(dailySessions.keys()).sort((a, b) => new Date(b) - new Date(a));
+            
+            // --- 2. Render the Daily Summaries ---
+            sortedDailyKeys.forEach(dateKey => {
+                const date = new Date(dateKey);
+                const formattedDate = date.toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+                
+                const dayContainer = document.createElement('div');
+                dayContainer.className = 'bg-white border border-gray-200 rounded-xl shadow-sm mb-4 overflow-hidden';
+                
+                dayContainer.innerHTML = `
+                    <div class="history-summary p-4 bg-indigo-50 border-b-2 border-indigo-200">
+                        <p class="text-lg font-bold text-gray-800">${formattedDate}</p>
+                    </div>
+                    <div class="p-4 space-y-3">
+                        ${dailySessions.get(dateKey).map(sessionSummary => {
+                            return `
+                                <div class="session-summary flex justify-between items-center bg-gray-50 p-3 rounded-lg border border-gray-100 transition duration-150 hover:bg-gray-100 cursor-pointer" 
+                                     data-session-id="${sessionSummary.sessionId}">
+                                    <div>
+                                        <p class="font-semibold text-indigo-700">${sessionSummary.routineName}</p>
+                                        <p class="text-xs text-gray-500">Duration: ${formatTime(sessionSummary.duration, false)}</p>
+                                    </div>
+                                    <span class="text-sm text-gray-400">View Details &rarr;</span>
+                                </div>
+                                <div class="session-detail hidden p-3 border-t border-gray-100 bg-white" id="detail-${sessionSummary.sessionId}">
+                                    <!-- Detailed logs will go here -->
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                `;
+                
+                workoutLogDiv.appendChild(dayContainer);
+            });
+            
+            // --- 3. Attach Click Listeners for Details ---
+            document.querySelectorAll('.session-summary').forEach(summaryDiv => {
+                summaryDiv.addEventListener('click', (e) => {
+                    const sessionId = e.currentTarget.getAttribute('data-session-id');
+                    const detailDiv = document.getElementById(`detail-${sessionId}`);
+                    
+                    if (detailDiv.classList.contains('hidden')) {
+                        // Populate details before showing (lazy loading)
+                        const sessionData = sessionDetails.get(sessionId);
+                        detailDiv.innerHTML = renderSessionDetails(sessionData);
+                        detailDiv.classList.remove('hidden');
+                    } else {
+                        detailDiv.classList.add('hidden');
+                    }
+                });
+            });
+            
+            // Update the progress tracker exercises after loading history
+            renderProgressExerciseSelector();
+        }
+
+        /**
+         * Helper function to render the detailed logs for a single session.
+         */
+        function renderSessionDetails(session) {
+            let html = `
+                <p class="text-sm font-bold text-gray-700 mb-2">Session Start: ${new Date(session.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+                <div class="space-y-3">
+                    ${Array.from(session.exercises.values()).map(ex => `
+                        <div class="border-l-4 border-indigo-400 pl-3 py-1">
+                            <p class="text-base font-semibold text-indigo-800">${ex.name}</p>
+                            <ul class="list-disc list-inside ml-4 text-sm text-gray-600 space-y-0.5">
+                                ${ex.sets.map(set => {
+                                    // Custom variables override weight/reps display if present
+                                    let logDetail = '';
+                                    if (set.customLog && Object.keys(set.customLog).length > 0) {
+                                        logDetail = Object.keys(set.customLog).map(key => 
+                                            `${key}: ${set.customLog[key]}`
+                                        ).join(', ');
+                                    } else {
+                                        logDetail = `${set.weight} kg/lbs x ${set.reps} reps`;
+                                    }
+                                    return `<li>${logDetail}</li>`;
+                                }).join('')}
+                            </ul>
+                        </div>
+                    `).join('')}
+                </div>
+                <button data-session-id="${session.sessionId}" class="delete-session-btn mt-3 text-xs text-red-500 hover:text-red-700 font-medium transition duration-150">
+                    Delete This Session
+                </button>
+            `;
+            
+            setTimeout(() => {
+                document.querySelectorAll('.delete-session-btn').forEach(btn => {
+                    btn.removeEventListener('click', deleteSession); 
+                    btn.addEventListener('click', deleteSession);
+                });
+            }, 0);
+            
+            return html;
+        }
+
+        /**
+         * Renders the exercises currently being built into a new routine.
+         */
+        function renderRoutineBuilder() {
+            currentRoutineExercisesDiv.innerHTML = '';
+            
+            if (currentRoutineExercises.length === 0) {
+                routinePrompt.classList.remove('hidden');
+                saveRoutineBtn.disabled = true;
+                return;
+            }
+
+            routinePrompt.classList.add('hidden');
+            saveRoutineBtn.disabled = !routineNameInput.value.trim();
+
+            currentRoutineExercises.forEach((ex, index) => {
+                const item = document.createElement('div');
+                item.className = 'flex flex-col p-3 rounded shadow-sm border border-gray-100 bg-white';
+                
+                let customVarsHtml = '';
+                if (ex.customVariables && ex.customVariables.length > 0) {
+                    customVarsHtml = ex.customVariables.map(v => 
+                        `<span class="text-xs text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded-full">${v.name}</span>` // Removed Target Value
+                    ).join(' ');
+                }
+
+                item.innerHTML = `
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="text-gray-700 font-medium">${ex.exercise}</span>
+                        <div class="flex items-center space-x-2">
+                            <span class="text-gray-500 text-sm">${ex.sets} Sets</span>
+                            <button data-index="${index}" class="remove-routine-ex-btn text-red-400 hover:text-red-600 p-1 rounded-full transition duration-150">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                                  <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    ${customVarsHtml ? `<div class="mt-1 flex flex-wrap gap-1">${customVarsHtml}</div>` : ''}
+                `;
+                currentRoutineExercisesDiv.appendChild(item);
+            });
+            
+            document.querySelectorAll('.remove-routine-ex-btn').forEach(button => {
+                button.addEventListener('click', removeRoutineExercise);
+            });
+        }
+        
+        /**
+         * Renders the routine selector dropdowns (used in management and session start).
+         */
+        function renderRoutineSelector() {
+            routineSelector.innerHTML = '<option value="" selected disabled>— Select Routine —</option>';
+            if (routineList.length === 0) {
+                noRoutinesMessage.classList.remove('hidden');
+                selectRoutineBtn.disabled = true;
+            } else {
+                noRoutinesMessage.classList.add('hidden');
+                routineList.forEach((routine, index) => {
+                    const option = document.createElement('option');
+                    option.value = index;
+                    option.textContent = routine.name + ` (${routine.exercises.length} exercises)`;
+                    routineSelector.appendChild(option);
+                });
+            }
+        }
+        
+        /**
+         * Renders the active workout view based on the current session data.
+         */
+        function renderActiveWorkout() {
+            activeExerciseList.innerHTML = '';
+            
+            if (!activeSession) return;
+
+            activeSession.exercises.forEach((ex, exIndex) => {
+                const isCompleted = ex.loggedSets.length >= ex.targetSets;
+                const card = document.createElement('div');
+                card.className = `exercise-card bg-gray-50 p-4 rounded-xl shadow-md border border-gray-200 ${isCompleted ? 'completed-exercise' : ''}`;
+                
+                // --- LAST LOG DISPLAY ---
+                let lastLogDisplay = '<span class="font-medium text-sm text-gray-500">No previous log found.</span>';
+                let lastInputValues = {}; // Used to pre-fill inputs
+
+                if (ex.customVariables && ex.customVariables.length > 0) {
+                    // Custom Variable Logic
+                    const customLog = getLastLoggedCustom(ex.name);
+                    if (customLog) {
+                        lastLogDisplay = `<span class="font-medium text-sm text-gray-700">Last Set: ${Object.keys(customLog).map(key => `${key}: ${customLog[key]}`).join(', ')}</span>`;
+                        lastInputValues = customLog;
+                    }
+                } else if (ex.lastLogged) {
+                    // Default Weight/Reps Logic
+                    lastLogDisplay = `<span class="font-medium text-sm text-gray-700">Last Set: ${ex.lastLogged.weight} kg/lbs x ${ex.lastLogged.reps} reps</span>`;
+                    lastInputValues = { weight: ex.lastLogged.weight, reps: ex.lastLogged.reps };
+                }
+
+
+                // Display custom variables as target notes (Now just names, no target value from routine definition)
+                let customVarsDisplay = '';
+                if (ex.customVariables && ex.customVariables.length > 0) {
+                    customVarsDisplay = ex.customVariables.map(v => 
+                        `<span class="text-xs font-semibold text-blue-700">${v.name}</span>`
+                    ).join(' | ');
+                    customVarsDisplay = `<p class="text-sm mb-2 p-2 bg-blue-100 rounded-lg">${customVarsDisplay}</p>`;
+                }
+                
+                // Determine which form fields to render
+                let inputFieldsHtml = '';
+                let formGridClass = 'grid-cols-2';
+                
+                if (ex.customVariables && ex.customVariables.length > 0) {
+                    // Render custom variable inputs
+                    inputFieldsHtml = ex.customVariables.map(v => {
+                        const inputName = `custom-${v.name.toLowerCase().replace(/\s/g, '_')}`;
+                        const lastValue = lastInputValues[v.name] || ''; // Use last inputted value
+                        return `
+                            <div>
+                                <label class="text-xs font-medium text-gray-600 block mb-1">${v.name}</label>
+                                <input type="text" name="${inputName}" placeholder="Actual ${v.name}" value="${lastValue}" required 
+                                    class="w-full p-2 border border-gray-300 rounded-lg text-sm">
+                            </div>
+                        `;
+                    }).join('');
+                    formGridClass = `grid-cols-${Math.min(ex.customVariables.length, 3)}`; // Up to 3 columns max for readability
+                } else {
+                    // Render default weight/reps inputs
+                    inputFieldsHtml = `
+                        <div>
+                            <label class="text-xs font-medium text-gray-600 block mb-1">Weight (kg/lbs)</label>
+                            <input type="number" name="weight" placeholder="Weight (kg/lbs)" value="${lastInputValues.weight || 0}" min="0" required 
+                                class="w-full p-2 border border-gray-300 rounded-lg text-sm">
+                        </div>
+                        <div>
+                            <label class="text-xs font-medium text-gray-600 block mb-1">Reps</label>
+                            <input type="number" name="reps" placeholder="Reps" value="${lastInputValues.reps || 10}" min="1" required 
+                                class="w-full p-2 border border-gray-300 rounded-lg text-sm">
+                        </div>
+                    `;
+                    formGridClass = 'grid-cols-2';
+                }
+
+
+                card.innerHTML = `
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-lg font-bold text-indigo-700">${ex.name}</h3>
+                        ${isCompleted ? '<span class="text-green-600 font-bold">✅ Done</span>' : `<span class="text-sm text-gray-500">${ex.loggedSets.length}/${ex.targetSets} Sets</span>`}
+                    </div>
+
+                    ${customVarsDisplay}
+
+                    <p class="text-sm mb-3">Target: ${ex.targetSets} sets. ${lastLogDisplay}</p>
+                    
+                    <!-- Logged Sets List -->
+                    <div class="mb-3 space-y-1">
+                        ${ex.loggedSets.map((set, setIndex) => {
+                            let logDetail = '';
+                            if (set.customLog && Object.keys(set.customLog).length > 0) {
+                                logDetail = Object.keys(set.customLog).map(key => 
+                                    `${key}: ${set.customLog[key]}`
+                                ).join(', ');
+                            } else {
+                                logDetail = `${set.actualWeight} kg/lbs x ${set.actualReps} reps`;
+                            }
+                            return `
+                            <div class="flex justify-between text-xs text-gray-700 bg-gray-200 p-2 rounded items-center">
+                                <span>Set ${setIndex + 1}:</span>
+                                <span>${logDetail}</span>
+                                <span class="text-green-500">✔</span>
+                            </div>
+                            `;
+                        }).join('')}
+                    </div>
+
+                    <!-- Input Form for Next Set -->
+                    <form data-ex-index="${exIndex}" class="log-set-form space-y-2 ${isCompleted ? 'hidden' : ''}">
+                        <div class="grid ${formGridClass} gap-2">
+                            ${inputFieldsHtml}
+                        </div>
+                        <button type="submit" class="btn-log-set w-full bg-indigo-500 hover:bg-indigo-600 text-white py-2 rounded-lg text-sm font-medium">
+                            Log Set ${ex.loggedSets.length + 1}
+                        </button>
+                    </form>
+                `;
+                activeExerciseList.appendChild(card);
+            });
+            
+            document.querySelectorAll('.log-set-form').forEach(form => {
+                form.addEventListener('submit', logSet);
+            });
+        }
+
+
+        // --- PROGRESS TRACKER LOGIC ---
+
+        /**
+         * Gathers all unique exercise names from all workout history.
+         */
+        function getUniqueExercises() {
+            const exercises = new Set();
+            workoutData.forEach(log => {
+                exercises.add(log.exercise);
+            });
+            return Array.from(exercises).sort();
+        }
+
+        /**
+         * Populates the exercise selector in the Progress Tracker section.
+         */
+        function renderProgressExerciseSelector() {
+            progressExerciseSelector.innerHTML = '<option value="" selected disabled>— Choose Exercise —</option>';
+            const uniqueExercises = getUniqueExercises();
+            
+            uniqueExercises.forEach(exercise => {
+                const option = document.createElement('option');
+                option.value = exercise;
+                option.textContent = exercise;
+                progressExerciseSelector.appendChild(option);
+            });
+        }
+        
+        /**
+         * Processes history data to find the max weight lifted per day for a given exercise.
+         */
+        function getMaxWeightByDate(exerciseName, startDate, endDate) {
+            const maxWeights = new Map();
+
+            const startMs = startDate ? new Date(startDate).getTime() : 0;
+            const endMs = endDate ? new Date(endDate).getTime() + 86400000 : Infinity; // +1 day for inclusive end date
+
+            // 1. Filter and Group by Date
+            workoutData.forEach(log => {
+                if (log.exercise === exerciseName) {
+                    const logTime = new Date(log.timestamp).getTime();
+                    if (logTime >= startMs && logTime <= endMs) {
+                        const dateKey = getDateKey(log.timestamp);
+                        // ONLY track weight for progress chart (since custom vars are strings)
+                        const weight = log.weight; 
+
+                        if (typeof weight === 'number' && !isNaN(weight) && weight > 0) {
+                            const currentMax = maxWeights.get(dateKey) || 0;
+                            if (weight > currentMax) {
+                                maxWeights.set(dateKey, weight);
+                            }
+                        }
+                    }
+                }
+            });
+
+            // 2. Format for Chart.js (sorted by date)
+            const sortedDates = Array.from(maxWeights.keys()).sort((a, b) => new Date(a) - new Date(b));
+            
+            const chartData = {
+                labels: [], // Dates
+                data: []    // Max Weights
+            };
+
+            sortedDates.forEach(date => {
+                chartData.labels.push(date);
+                chartData.data.push(maxWeights.get(date));
+            });
+
+            return chartData;
+        }
+
+        /**
+         * Renders or updates the Chart.js graph.
+         */
+        function renderProgressChart() {
+            const exerciseName = progressExerciseSelector.value;
+            const startDate = startDateInput.value;
+            const endDate = endDateInput.value;
+
+            if (!exerciseName) {
+                showMessage('Please select an exercise to visualize.', 'info');
+                return;
+            }
+
+            const chartData = getMaxWeightByDate(exerciseName, startDate, endDate);
+
+            if (progressChartInstance) {
+                progressChartInstance.destroy();
+            }
+
+            if (chartData.labels.length === 0) {
+                progressChartCanvas.style.height = '50px';
+                const ctx = progressChartCanvas.getContext('2d');
+                ctx.clearRect(0, 0, progressChartCanvas.width, progressChartCanvas.height);
+                ctx.fillStyle = '#6b7280'; // gray-500
+                ctx.font = '16px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText("No weight data found for this exercise/date range.", progressChartCanvas.width / 2, progressChartCanvas.height / 2);
+                return;
+            }
+
+            // Reset height for the chart
+            progressChartCanvas.style.height = '300px'; 
+            
+            progressChartInstance = new Chart(progressChartCanvas, {
+                type: 'line',
+                data: {
+                    labels: chartData.labels,
+                    datasets: [{
+                        label: `Max Weight (kg/lbs) for ${exerciseName}`,
+                        data: chartData.data,
+                        borderColor: '#4f46e5', // indigo-600
+                        backgroundColor: 'rgba(79, 70, 229, 0.1)',
+                        tension: 0.3,
+                        pointBackgroundColor: '#4f46e5',
+                        borderWidth: 2,
+                        fill: true,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Workout Date'
+                            }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Max Weight (kg/lbs)'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: true
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                        }
+                    }
+                }
+            });
+        }
+        
+        // --- REST TIMER LOGIC ---
+
+        /**
+         * Starts the rest countdown timer.
+         */
+        function startRestTimer(duration) {
+            // Stop any existing timer
+            if (restTimerInterval) {
+                clearInterval(restTimerInterval);
+            }
+            
+            restTimeRemaining = duration;
+            restTimerDisplay.classList.remove('hidden');
+            // Inputs are NOT locked, allowing auto-skip on next input/action
+
+            // Initial display update
+            updateRestTimer();
+            
+            restTimerInterval = setInterval(() => {
+                restTimeRemaining--;
+                updateRestTimer();
+
+                if (restTimeRemaining <= 0) {
+                    clearInterval(restTimerInterval);
+                    restTimerInterval = null;
+                    restTimerTime.textContent = 'TIME UP!';
+                    restTimerDisplay.classList.add('border-green-400');
+                    restTimerDisplay.classList.remove('border-yellow-300');
+                    
+                    // Show message after a small delay
+                    setTimeout(() => skipRest(true), 2000); 
+                }
+            }, 1000);
+        }
+
+        /**
+         * Updates the rest timer UI.
+         */
+        function updateRestTimer() {
+            restTimerTime.textContent = formatTime(restTimeRemaining, false);
+        }
+
+        /**
+         * Stops the rest timer and removes the display.
+         * @param {boolean} showMessageOnComplete - true if rest completed naturally.
+         */
+        function skipRest(showMessageOnComplete = false) {
+            if (restTimerInterval) {
+                clearInterval(restTimerInterval);
+                restTimerInterval = null;
+            }
+            restTimerDisplay.classList.add('hidden');
+            restTimerDisplay.classList.remove('border-green-400');
+            restTimerDisplay.classList.add('border-yellow-300');
+            
+            if (showMessageOnComplete) {
+                showMessage('Rest complete. Time to work!', 'info');
+            }
+        }
+
+        // --- SESSION LOGIC ---
+
+        /**
+         * Retrieves the custom log object for the last recorded set of an exercise.
+         */
+        function getLastLoggedCustom(exerciseName) {
+            const exerciseLogs = workoutData.filter(log => log.exercise === exerciseName && log.customLog && Object.keys(log.customLog).length > 0);
+            if (exerciseLogs.length === 0) return null;
+            
+            // Sort by timestamp descending
+            exerciseLogs.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+            
+            return exerciseLogs[0].customLog;
+        }
+
+
+        /**
+         * Finds the last successful log for a given exercise name to display last performance.
+         */
+        function getLastLoggedPerformance(exerciseName) {
+            // Filter all workouts for the specific exercise
+            const exerciseLogs = workoutData.filter(log => log.exercise === exerciseName);
+            if (exerciseLogs.length === 0) return null;
+
+            // Sort by timestamp descending
+            exerciseLogs.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+            // For simplicity, we just take the last logged set's weight and reps.
+            const lastLog = exerciseLogs[0];
+            return {
+                weight: lastLog.weight || 0, // Fallback for custom variable logs
+                reps: lastLog.reps || 0
+            };
+        }
+
+        function startWorkout() {
+            if (routineList.length === 0) {
+                 showMessage('Please create and save a routine first using the Routine Management section.', 'error');
+                 return;
+            }
+            // Ensure rest timer is off if they start a new session
+            skipRest(); 
+            startWorkoutView.classList.add('hidden');
+            routineSelectionView.classList.remove('hidden');
+            activeWorkoutView.classList.add('hidden');
+        }
+
+        function selectRoutine() {
+            const index = parseInt(routineSelector.value);
+            if (isNaN(index) || index < 0 || index >= routineList.length) {
+                showMessage('Please select a valid routine.', 'error');
+                return;
+            }
+
+            const selectedRoutine = routineList[index];
+            const sessionId = new Date().getTime().toString(36) + Math.random().toString(36).substring(2, 7); 
+            sessionStartTime = Date.now();
+            
+            activeSession = {
+                sessionId: sessionId,
+                routineName: selectedRoutine.name,
+                startTime: sessionStartTime,
+                exercises: selectedRoutine.exercises.map(ex => ({
+                    name: ex.exercise,
+                    targetSets: ex.sets,
+                    customVariables: ex.customVariables || [], 
+                    lastLogged: getLastLoggedPerformance(ex.exercise), 
+                    loggedSets: [] 
+                }))
+            };
+
+            // Start Timer
+            timerInterval = setInterval(() => {
+                const elapsedSeconds = Math.floor((Date.now() - sessionStartTime) / 1000);
+                workoutTimer.textContent = formatTime(elapsedSeconds);
+            }, 1000);
+            workoutTimer.textContent = formatTime(0);
+            
+            routineSelectionView.classList.add('hidden');
+            activeWorkoutView.classList.remove('hidden');
+            renderActiveWorkout();
+            showMessage(`Workout "${selectedRoutine.name}" started!`, 'success');
+        }
+
+        function logSet(e) {
+            e.preventDefault();
+            
+            // Auto-skip rest timer on set log attempt
+            if (restTimerInterval) {
+                skipRest();
+            }
+
+            if (!activeSession) return;
+
+            const form = e.currentTarget;
+            const exIndex = parseInt(form.getAttribute('data-ex-index'));
+            const currentExercise = activeSession.exercises[exIndex];
+            
+            let actualWeight = 0;
+            let actualReps = 0;
+            let customLog = {};
+
+            if (currentExercise.customVariables && currentExercise.customVariables.length > 0) {
+                // Logging custom variables
+                let allFilled = true;
+                currentExercise.customVariables.forEach(v => {
+                    // Normalize variable name for input lookup
+                    const inputName = `custom-${v.name.toLowerCase().replace(/\s/g, '_')}`;
+                    const inputValue = form.querySelector(`input[name="${inputName}"]`).value.trim();
+                    if (!inputValue) {
+                        allFilled = false;
+                    }
+                    customLog[v.name] = inputValue; // Use original name for storage
+                });
+
+                if (!allFilled) {
+                    showMessage('Please fill all custom variables for the set.', 'error');
+                    return;
+                }
+            } else {
+                // Logging default weight and reps
+                const weightInput = form.querySelector('input[name="weight"]');
+                const repsInput = form.querySelector('input[name="reps"]');
+
+                actualWeight = parseFloat(weightInput.value);
+                actualReps = parseInt(repsInput.value);
+
+                if (actualWeight < 0 || actualReps < 1 || isNaN(actualWeight) || isNaN(actualReps)) {
+                    showMessage('Please enter valid weight and reps for the set.', 'error');
+                    return;
+                }
+            }
+            
+            // Log the set
+            currentExercise.loggedSets.push({
+                actualWeight: actualWeight,
+                actualReps: actualReps,
+                customLog: customLog, // Save custom string data
+                timestamp: new Date().toISOString()
+            });
+            
+            // Update the last logged for the next time this exercise is loaded (and for the next set input fields)
+            // Weight/reps are updated only if it was a weight/rep exercise.
+            if (actualWeight > 0) {
+                 currentExercise.lastLogged = { weight: actualWeight, reps: actualReps };
+            }
+            
+            renderActiveWorkout();
+            showMessage(`Set ${currentExercise.loggedSets.length} for ${currentExercise.name} logged.`, 'info');
+            
+            // START REST TIMER
+            const duration = parseInt(restDurationInput.value);
+            if (!isNaN(duration) && duration > 0) {
+                 startRestTimer(duration);
+            }
+        }
+
+
+        function finishWorkout() {
+            if (!activeSession) return;
+
+            clearInterval(timerInterval);
+            skipRest(); // Auto-skip rest timer on finish
+
+            const totalDurationSeconds = Math.floor((Date.now() - activeSession.startTime) / 1000);
+            
+            let totalSetsLogged = 0;
+
+            activeSession.exercises.forEach(ex => {
+                ex.loggedSets.forEach(set => {
+                    workoutData.push({
+                        sessionId: activeSession.sessionId,
+                        routineName: activeSession.routineName,
+                        exercise: ex.name,
+                        sets: 1, 
+                        reps: set.actualReps,
+                        weight: set.actualWeight,
+                        customLog: set.customLog, // Save custom string data
+                        timestamp: set.timestamp,
+                        duration: totalDurationSeconds
+                    });
+                    totalSetsLogged++;
+                });
+            });
+
+            saveWorkouts();
+            renderWorkouts();
+
+            // Reset state and view
+            activeSession = null;
+            sessionStartTime = null;
+            workoutTimer.textContent = '00:00:00';
+            activeWorkoutView.classList.add('hidden');
+            startWorkoutView.classList.remove('hidden');
+            routineSelector.value = ''; 
+            selectRoutineBtn.disabled = true;
+
+            showMessage(`Workout complete! Logged ${totalSetsLogged} sets in ${formatTime(totalDurationSeconds)}.`, 'success');
+        }
+
+        // --- ROUTINE BUILDER HANDLERS ---
+
+        /**
+         * Adds a custom variable to the currently defined exercise.
+         */
+        function addCustomVariable() {
+            const varName = customVarNameInput.value.trim();
+
+            if (!varName) {
+                showMessage('Please fill the variable name.', 'error');
+                return;
+            }
+            if (currentRoutineExercises.length === 0) {
+                showMessage('You must add an exercise first before adding variables to it.', 'error');
+                return;
+            }
+
+            // Target the last added exercise
+            const lastExercise = currentRoutineExercises[currentRoutineExercises.length - 1];
+
+            // Initialize customVariables if it doesn't exist
+            if (!lastExercise.customVariables) {
+                lastExercise.customVariables = [];
+            }
+
+            // Variable name is all that is needed for definition
+            lastExercise.customVariables.push({ name: varName }); 
+            
+            // Re-render the builder to show the new variable
+            renderRoutineBuilder();
+
+            // Clear inputs
+            customVarNameInput.value = '';
+            customVarNameInput.focus();
+
+            showMessage(`Variable "${varName}" added to ${lastExercise.exercise}.`, 'info');
+        }
+        
+        function addExerciseToRoutine() {
+            const exercise = routineExerciseInput.value.trim();
+            const sets = parseInt(routineSetsInput.value);
+            
+            if (!exercise || sets < 1 || isNaN(sets)) {
+                showMessage('Please enter a valid exercise name and number of sets.', 'info');
+                return;
+            }
+
+            const newEx = { 
+                exercise: exercise, 
+                sets: sets,
+                customVariables: [] // Initialize with empty array
+            };
+
+            currentRoutineExercises.push(newEx);
+            renderRoutineBuilder();
+
+            // Clear exercise inputs but keep the focus ready for custom vars
+            routineExerciseInput.value = '';
+            routineExerciseInput.focus();
+        }
+        
+        function removeRoutineExercise(e) {
+            const index = parseInt(e.currentTarget.getAttribute('data-index'));
+            currentRoutineExercises.splice(index, 1);
+            renderRoutineBuilder();
+        }
+
+
+        function saveNewRoutine() {
+            const name = routineNameInput.value.trim();
+
+            if (!name) { showMessage('Please enter a name for the routine.', 'error'); return; }
+            if (currentRoutineExercises.length === 0) { showMessage('Add at least one exercise to the routine before saving.', 'error'); return; }
+            
+            const newRoutine = { name: name, exercises: currentRoutineExercises };
+            
+            routineList.push(newRoutine);
+            saveRoutines();
+            
+            // Reset the builder and update selectors
+            currentRoutineExercises = [];
+            routineNameInput.value = '';
+            renderRoutineBuilder();
+            renderRoutineSelector();
+
+            showMessage(`Routine "${name}" saved successfully!`, 'success');
+        }
+        
+        function handleRoutineNameInput() {
+            saveRoutineBtn.disabled = !routineNameInput.value.trim() || currentRoutineExercises.length === 0;
+        }
+
+
+        // --- WORKOUT HISTORY HANDLERS ---
+        
+        function deleteSession(e) {
+            const sessionId = e.currentTarget.getAttribute('data-session-id');
+
+            if (confirm(`Are you sure you want to delete the entire session (ID: ${sessionId})?`)) {
+                workoutData = workoutData.filter(log => log.sessionId !== sessionId);
+                saveWorkouts();
+                renderWorkouts();
+                showMessage('Workout session deleted.', 'info');
+            }
+        }
+        
+        function handleClearAll() {
+            if (confirm('Are you absolutely sure you want to clear ALL workout history? This cannot be undone.')) {
+                workoutData = [];
+                saveWorkouts();
+                renderWorkouts();
+                showMessage('All workout history has been cleared.', 'info');
+            }
+        }
+        
+        // --- APP LIFECYCLE ---
+
+        clearLogBtn.addEventListener('click', handleClearAll);
+        
+        // Session Event Listeners
+        startWorkoutBtn.addEventListener('click', startWorkout);
+        selectRoutineBtn.addEventListener('click', selectRoutine);
+        finishWorkoutBtn.addEventListener('click', finishWorkout);
+        // skipRestBtn.addEventListener('click', skipRest); // REMOVED
+
+        routineSelector.addEventListener('change', () => {
+            selectRoutineBtn.disabled = false;
+        });
+
+        // Progress Tracker Listeners
+        progressExerciseSelector.addEventListener('change', () => {
+            visualizeBtn.disabled = !progressExerciseSelector.value;
+        });
+        visualizeBtn.addEventListener('click', renderProgressChart);
+        
+        // Routine Management Event Listeners
+        addExerciseBtn.addEventListener('click', addExerciseToRoutine);
+        addCustomVarBtn.addEventListener('click', addCustomVariable); 
+        saveRoutineBtn.addEventListener('click', saveNewRoutine);
+        routineNameInput.addEventListener('input', handleRoutineNameInput);
+
+        // Initial load and render
+        loadWorkouts();
+        loadRoutines();
+        renderWorkouts();
+        renderRoutineBuilder(); 
+        renderRoutineSelector();
+        renderProgressExerciseSelector(); 
+
+        // Simple confirmation modal alternative 
+        window.confirm = (message) => {
+            const result = window.prompt(message + ' (Type "YES" to confirm)');
+            return result && result.toUpperCase() === 'YES';
+        };
+    </script>
+</body>
+</html>
